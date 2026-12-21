@@ -328,9 +328,24 @@ export function OverviewPage() {
                     <p className="text-2xl font-semibold text-[#0F172A] tabular-nums">{data.totalCrmLeads.toLocaleString()}</p>
                     <MiniSparkline values={leadSpark} color="#14B8A6" label="CRM leads across clients" />
                   </div>
-                  <p className="text-xs font-medium text-[#16A34A] inline-flex items-center gap-1 tabular-nums">
-                    <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>+{data.leadsDeltaPct}% · {data.totalPlatformConversions} platform conv.</span>
+                  <p
+                    className={`text-xs font-medium inline-flex items-center gap-1 tabular-nums ${
+                      data.leadsDeltaPct > 0
+                        ? 'text-[#16A34A]'
+                        : data.leadsDeltaPct < 0
+                        ? 'text-[#DC2626]'
+                        : 'text-[#64748B]'
+                    }`}
+                  >
+                    {data.leadsDeltaPct >= 0 ? (
+                      <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                    ) : (
+                      <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    <span>
+                      {data.leadsDeltaPct > 0 ? '+' : ''}
+                      {data.leadsDeltaPct}% · {data.totalPlatformConversions} platform conv.
+                    </span>
                   </p>
                 </article>
 
@@ -347,7 +362,18 @@ export function OverviewPage() {
                       <p className="text-2xl font-semibold text-[#0F172A] tabular-nums">{data.avgRoas.toFixed(2)}x</p>
                       <MiniSparkline values={roasSpark} color="#0EA5E9" label="ROAS across clients" />
                     </div>
-                    <p className="text-xs text-[#16A34A] font-medium tabular-nums">+{data.roasDeltaPct}% vs prior window</p>
+                    <p
+                      className={`text-xs font-medium tabular-nums ${
+                        data.roasDeltaPct > 0
+                          ? 'text-[#16A34A]'
+                          : data.roasDeltaPct < 0
+                          ? 'text-[#DC2626]'
+                          : 'text-[#64748B]'
+                      }`}
+                    >
+                      {data.roasDeltaPct > 0 ? '+' : ''}
+                      {data.roasDeltaPct}% vs prior window
+                    </p>
                   </article>
                 ) : (
                   <article className="dmp-card p-5 space-y-2">

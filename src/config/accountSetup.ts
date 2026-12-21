@@ -245,6 +245,14 @@ export function buildOrgProfilePayloadFromDraft(params: {
       ? 'Europe/Berlin'
       : country === 'United States'
       ? 'America/New_York'
+      : country === 'Singapore'
+      ? 'Asia/Singapore'
+      : country === 'United Arab Emirates'
+      ? 'Asia/Dubai'
+      : country === 'Australia'
+      ? 'Australia/Sydney'
+      : country === 'Canada'
+      ? 'America/Toronto'
       : 'UTC';
 
   if (params.accountType === 'company') {

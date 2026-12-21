@@ -124,25 +124,57 @@ export function formatAuthError(err: unknown): string {
       return 'Invalid email or password.';
     case 'auth/email-already-in-use':
       return 'An account already exists with this email address.';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using a different sign-in method. Please sign in with email and password.';
     case 'auth/weak-password':
       return 'Please choose a stronger password (at least 6 characters).';
     case 'auth/invalid-email':
       return 'Please enter a valid email address.';
     case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not yet enabled in Firebase Console → Authentication → Sign-in method.';
-    case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a few minutes and try again.';
+      return 'This sign-in method is not enabled in Firebase Console → Authentication → Sign-in method.';
+    case 'auth/unauthorized-domain': {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      return `Google sign-in is blocked because "${host}" is not in Firebase Console → Authentication → Settings → Authorized domains.`;
+    }
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the Google sign-in popup. Allow popups for this site and try again.';
+    case 'auth/cancelled-popup-request':
+      return '';
     case 'auth/popup-closed-by-user':
       return 'Google sign-in popup was closed before finishing.';
+    case 'auth/configuration-not-found':
+      return 'Firebase Authentication is not configured yet for this project.';
+    case 'auth/invalid-api-key':
+    case 'auth/app-not-authorized':
+      return 'Firebase API key or app configuration is not authorized for this domain.';
+    case 'auth/internal-error':
+      return 'Google sign-in could not complete. Verify this domain is authorized in Firebase Console and try again.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a few minutes and try again.';
     case 'auth/network-request-failed':
       return 'Network error. Check your internet connection and try again.';
-    default:
-      return err instanceof Error ? err.message : 'Authentication failed. Please try again.';
+    default: {
+      if (err instanceof Error) {
+        const raw = err.message;
+        // Avoid dumping raw Firestore JSON payloads into the auth error banner.
+        if (raw.startsWith('{') && raw.includes('"authInfo"')) {
+          try {
+            const parsed = JSON.parse(raw) as { error?: string };
+            if (parsed.error) return parsed.error;
+          } catch {
+            // Fall through to raw message
+          }
+        }
+        return raw;
+      }
+      return 'Authentication failed. Please try again.';
+    }
   }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [verificationTick, setVerificationTick] = useState(0);
   const [authReady, setAuthReady] = useState(false);
   const [membership, setMembership] = useState<ActiveMembership | null>(null);
   const [organization, setOrganization] = useState<OrganizationSummary | null>(null);
@@ -249,7 +281,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           });
         }
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `users/${cred.user.uid}`);
+        // Non-fatal: Firebase Auth already succeeded, and createOrgForUser ensures users/{uid} exists.
+        console.warn(
+          'Google sign-in profile sync deferred:',
+          err instanceof Error ? err.message : String(err)
+        );
       }
     }
   }, []);
@@ -268,6 +304,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await reload(auth.currentUser);
     const refreshed = auth.currentUser;
     setUser(refreshed);
+    // Firebase mutates currentUser in place; bump tick so React updates isEmailVerified consumers.
+    setVerificationTick((t) => t + 1);
     if (refreshed.emailVerified) {
       await loadMembershipForUser(refreshed);
       return true;
@@ -498,7 +536,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         authReady,
-        isEmailVerified: Boolean(user?.emailVerified),
+        isEmailVerified: verificationTick >= 0 && Boolean(user?.emailVerified),
         membership,
         organization,
         memberCount,

@@ -84,6 +84,20 @@ describe('Signup & Seat-Limit Edge Cases', () => {
     assert.match(msg, /already exists/i);
   });
 
+  it('formats Google Auth domain, popup, and JSON Firestore errors clearly', () => {
+    assert.match(formatAuthError({ code: 'auth/unauthorized-domain' }), /Authorized domains/i);
+    assert.match(formatAuthError({ code: 'auth/popup-blocked' }), /blocked the Google sign-in popup/i);
+    assert.equal(formatAuthError({ code: 'auth/cancelled-popup-request' }), '');
+    assert.match(
+      formatAuthError({ code: 'auth/account-exists-with-different-credential' }),
+      /different sign-in method/i
+    );
+    assert.equal(
+      formatAuthError(new Error('{"error":"Permission denied.","authInfo":{"userId":"u1"}}')),
+      'Permission denied.'
+    );
+  });
+
   it('handles invalid ?plan= query values safely by defaulting to free', () => {
     assert.equal(parsePreselectedPlan(''), 'free');
     assert.equal(parsePreselectedPlan('   '), 'free');

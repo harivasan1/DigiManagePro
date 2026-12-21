@@ -396,7 +396,11 @@ function SignupWizardPage() {
       await signInWithGoogle();
       updateDraft({ step: 2 });
     } catch (err) {
-      setError(formatAuthError(err));
+      const msg = formatAuthError(err);
+      if (msg) {
+        setError(msg);
+        errorBoxRef.current?.focus();
+      }
     } finally {
       setBusy(false);
     }
@@ -909,7 +913,11 @@ export function AuthScreenPage({ mode }: { mode: AuthMode }) {
       await signInWithGoogle();
       navigate(fromPath, { replace: true });
     } catch (err) {
-      setError(formatAuthError(err));
+      const msg = formatAuthError(err);
+      if (msg) {
+        setError(msg);
+        errorBoxRef.current?.focus();
+      }
     } finally {
       setBusy(false);
     }

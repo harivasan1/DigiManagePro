@@ -188,22 +188,24 @@ export function MainAdminPage() {
 
   const scopedActivities = useMemo(() => {
     return activities.filter((a) => {
-      const matchClient = !selectedClient || a.clientId === selectedClient.id || !a.clientId;
-      const matchEmail =
-        !emailFilter ||
-        (a.email || '').toLowerCase().includes(emailFilter) ||
-        a.detail.toLowerCase().includes(emailFilter) ||
-        a.actor.toLowerCase().includes(emailFilter);
-      return matchClient && matchEmail;
+      if (emailFilter) {
+        return (
+          (a.email || '').toLowerCase().includes(emailFilter) ||
+          a.detail.toLowerCase().includes(emailFilter) ||
+          a.actor.toLowerCase().includes(emailFilter)
+        );
+      }
+      return !selectedClient || a.clientId === selectedClient.id || !a.clientId;
     });
   }, [activities, selectedClient, emailFilter]);
 
   const scopedNotices = useMemo(() => {
     return notices.filter((n) => {
       if (n.targetType === 'all') return true;
-      if (selectedClient && n.targetClientId === selectedClient.id) return true;
-      if (emailFilter && (n.targetEmail || '').toLowerCase().includes(emailFilter)) return true;
-      return false;
+      if (emailFilter) {
+        return (n.targetEmail || '').toLowerCase().includes(emailFilter);
+      }
+      return Boolean(selectedClient && n.targetClientId === selectedClient.id);
     });
   }, [notices, selectedClient, emailFilter]);
 

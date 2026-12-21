@@ -107,11 +107,18 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   const isReadOnly = isWorkspaceReadOnly(effectiveStatus);
 
   const daysLeft = useMemo(() => {
+    if (effectiveStatus === 'expired') return 0;
     if (store.subscription.status === 'trialing') {
       return calculateDaysRemaining(store.subscription.trialEndsAt, referenceNowMs);
     }
     return calculateDaysRemaining(store.subscription.currentPeriodEnd, referenceNowMs);
-  }, [referenceNowMs, store.subscription.currentPeriodEnd, store.subscription.status, store.subscription.trialEndsAt]);
+  }, [
+    effectiveStatus,
+    referenceNowMs,
+    store.subscription.currentPeriodEnd,
+    store.subscription.status,
+    store.subscription.trialEndsAt,
+  ]);
 
   const graceDaysLeft = useMemo(() => {
     if (effectiveStatus !== 'past_due' || !store.subscription.pastDueSince) return 0;

@@ -712,6 +712,8 @@ export async function fetchAgencyOverview(query: MetricsQuery): Promise<AgencyOv
       ? DEMO_CLIENTS
       : DEMO_CLIENTS.filter((c) => c.id === query.clientId);
 
+  let totalSpendInr = 0;
+  let totalConvValInr = 0;
   let prevTotalSpendInr = 0;
   let prevTotalLeads = 0;
   let prevTotalConvValInr = 0;
@@ -728,6 +730,8 @@ export async function fetchAgencyOverview(query: MetricsQuery): Promise<AgencyOv
     const agg = sumChannelRows(rows, query.channel);
     const prevAgg = sumChannelRows(prevRows, query.channel);
 
+    totalSpendInr += agg.spendInr;
+    totalConvValInr += agg.platformConvValueInr;
     prevTotalSpendInr += prevAgg.spendInr;
     prevTotalLeads += prevAgg.crmLeads;
     prevTotalConvValInr += prevAgg.platformConvValueInr;
@@ -739,23 +743,31 @@ export async function fetchAgencyOverview(query: MetricsQuery): Promise<AgencyOv
     const budgetInr = Math.round(seed.monthlyBudgetInr * (days / 30));
     const budget = Math.max(1, convertFromInr(budgetInr, query.currency));
     const pacingPct = Math.min(135, Math.round((spend / budget) * 100));
-    const crmLeads = Math.max(1, agg.crmLeads);
+    const crmLeads = agg.crmLeads;
     const convValue = convertFromInr(agg.platformConvValueInr, query.currency);
     const roas = spend > 0 ? convValue / spend : 0;
 
     let health: 'good' | 'warning' | 'critical' = 'good';
     let reason = `Pacing at ${pacingPct}% with ${roas.toFixed(1)}x platform ROAS and fresh sync.`;
 
-    if (roas < 2.2 || pacingPct >= 90 || agg.missingDays > 0 && pacingPct >= 80) {
+    const criticalMissingWithHighPacing = agg.missingDays > 0 && pacingPct >= 80;
+    if (roas < 2.2 || pacingPct >= 90 || criticalMissingWithHighPacing) {
       health = 'critical';
       reason =
         roas < 2.2
           ? `ROAS dropped to ${roas.toFixed(1)}x with ${pacingPct}% budget pacing and ${agg.overallFreshness.toLowerCase()} data.`
-          : `Budget pacing reached ${pacingPct}% of period allocation.`;
+          : pacingPct >= 90
+          ? `Budget pacing reached ${pacingPct}% of period allocation.`
+          : `${agg.missingDays} missing data day(s) while pacing reached ${pacingPct}%.`;
       alerts.push({
         id: `al_${client.id}_crit`,
         severity: 'critical',
-        title: roas < 2.2 ? `Low ROAS (${roas.toFixed(1)}x)` : `High budget pacing (${pacingPct}%)`,
+        title:
+          roas < 2.2
+            ? `Low ROAS (${roas.toFixed(1)}x)`
+            : pacingPct >= 90
+            ? `High budget pacing (${pacingPct}%)`
+            : `Missing data (${pacingPct}% pacing)`,
         clientName: client.name,
         detail: reason,
         timestamp: '14m ago',
@@ -789,7 +801,7 @@ export async function fetchAgencyOverview(query: MetricsQuery): Promise<AgencyOv
       budget,
       pacingPct,
       crmLeads,
-      cpl: spend / crmLeads,
+      cpl: crmLeads > 0 ? spend / crmLeads : 0,
       roas,
       freshness: agg.overallFreshness,
     };
@@ -814,10 +826,8 @@ export async function fetchAgencyOverview(query: MetricsQuery): Promise<AgencyOv
     return s + agg.platformConv;
   }, 0);
 
-  const avgRoas =
-    clientHealthList.length > 0
-      ? clientHealthList.reduce((s, c) => s + c.roas, 0) / clientHealthList.length
-      : 0;
+  // Spend-weighted blended ROAS so current and prior windows use the exact same basis.
+  const avgRoas = totalSpendInr > 0 ? totalConvValInr / totalSpendInr : 0;
   const prevAvgRoas = prevTotalSpendInr > 0 ? prevTotalConvValInr / prevTotalSpendInr : avgRoas;
 
   const sortedByRoas = [...clientHealthList].sort((a, b) => b.roas - a.roas);

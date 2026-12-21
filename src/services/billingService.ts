@@ -128,9 +128,10 @@ export function loadBillingStore(accountType: 'company' | 'solo' = 'company'): B
     if (!raw) return createInitialStore(accountType);
     const parsed = JSON.parse(raw) as Partial<BillingStoreSnapshot>;
     if (!parsed.subscription) return createInitialStore(accountType);
+    const fallback = createInitialStore(accountType);
     return {
       subscription: {
-        ...createInitialStore(accountType).subscription,
+        ...fallback.subscription,
         ...parsed.subscription,
         accountType: parsed.subscription.accountType ?? accountType,
       },
@@ -251,6 +252,13 @@ export async function confirmMockCheckoutPayment(params: {
   };
 
   if (params.outcome !== 'succeeded') {
+    // Idempotency guard for repeated failed/canceled clicks on the same session.
+    const alreadyRecorded = store.payments.some(
+      (p) => p.sessionId === params.session.sessionId && p.reference === confirmation.reference
+    );
+    if (alreadyRecorded) {
+      return { store, confirmation };
+    }
     // Payment failed or canceled: KEEP previous plan & status unchanged. Never unlock paid features.
     const next: BillingStoreSnapshot = {
       ...store,
@@ -287,9 +295,10 @@ export async function confirmMockCheckoutPayment(params: {
   const invoiceSeq = String(store.invoices.length + 1).padStart(3, '0');
   const totals = calculateOrderTotals(params.session.planId, params.session.billingCycle, GST_RATE_PCT);
 
+  const invoiceYear = dateStr.slice(0, 4);
   const invoice: BillingInvoiceRecord = {
     id: `inv_${Date.now().toString(36)}`,
-    invoiceNumber: `DMP-DEMO-2026-${invoiceSeq}`,
+    invoiceNumber: `DMP-DEMO-${invoiceYear}-${invoiceSeq}`,
     date: dateStr,
     period: `${dateStr} to ${periodEndIso.slice(0, 10)}`,
     planId: params.session.planId,
