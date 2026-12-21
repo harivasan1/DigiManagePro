@@ -1,0 +1,42 @@
+{
+  "apiVersion": "v26",
+  "note": "Recorded DEMO fixture for Google Ads v26 searchStream (no developer token required post-9 Sep 2026).",
+  "customer": {
+    "id": "4829103341",
+    "descriptiveName": "Kaveri Botanics - IN (DEMO)",
+    "currencyCode": "INR",
+    "timeZone": "Asia/Kolkata"
+  },
+  "results": [
+    {
+      "segments": { "date": "2026-12-16" },
+      "campaign": { "id": "cmp_g_101", "name": "Search - Brand Core" },
+      "adGroup": { "id": "ag_g_1", "name": "Brand Exact" },
+      "adGroupAd": { "ad": { "id": "ad_g_1", "name": "RSA Brand Core v3" } },
+      "metrics": {
+        "impressions": "18420",
+        "clicks": "1940",
+        "interactions": "2110",
+        "costMicros": "14850000000",
+        "conversions": 86,
+        "conversionsValue": 142600,
+        "uniqueUsers": 14300
+      }
+    },
+    {
+      "segments": { "date": "2026-12-17" },
+      "campaign": { "id": "cmp_g_102", "name": "PMax - Winter Skincare" },
+      "adGroup": { "id": "ag_g_2", "name": "Asset Group Winter" },
+      "adGroupAd": { "ad": { "id": "ad_g_2", "name": "PMax Hero Set" } },
+      "metrics": {
+        "impressions": "41200",
+        "clicks": "1620",
+        "interactions": "1985",
+        "costMicros": "28400000000",
+        "conversions": 64,
+        "conversionsValue": 118400,
+        "uniqueUsers": 29800
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "DigiManagePro",
+  "description": "AI-powered multi-channel digital marketing management SaaS platform with multi-tenant governance, metric transparency, Lead CRM, approvals, and Gemini AI Copilot.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

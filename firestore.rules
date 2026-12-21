@@ -1,0 +1,1023 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net — deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Core Primitives (mirroring src/config/rbac.json)
+    // -----------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCurrency(val) {
+      return val is string && val in ['INR', 'USD', 'EUR', 'GBP'];
+    }
+
+    function isValidRole(role) {
+      return role is string && role in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin',
+        'Marketing Manager',
+        'Campaign Manager',
+        'Analyst',
+        'Content Manager',
+        'Sales Executive',
+        'Client Admin',
+        'Client Viewer'
+      ];
+    }
+
+    // Authoritative membership lookup — NEVER trust client-supplied orgId or custom claims
+    function memberPath(orgId) {
+      return /databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid);
+    }
+
+    function isActiveMember(orgId) {
+      return isVerified()
+        && exists(memberPath(orgId))
+        && get(memberPath(orgId)).data.status == 'active';
+    }
+
+    function memberData(orgId) {
+      return get(memberPath(orgId)).data;
+    }
+
+    function memberRole(orgId) {
+      return memberData(orgId).role;
+    }
+
+    function isOrgWideRole(orgId) {
+      return memberRole(orgId) in ['Platform Super Admin', 'Agency Owner', 'Agency Admin'];
+    }
+
+    function hasClientScope(orgId, clientId) {
+      return isActiveMember(orgId)
+        && (isOrgWideRole(orgId) || (clientId in memberData(orgId).assignedClientIds));
+    }
+
+    // Permission helpers synced verbatim with src/config/rbac.json
+    function canManageOrg(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in ['Platform Super Admin', 'Agency Owner', 'Agency Admin'];
+    }
+
+    function canManageClients(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in ['Platform Super Admin', 'Agency Owner', 'Agency Admin', 'Marketing Manager'];
+    }
+
+    function canViewCosts(orgId) {
+      // Analyst, Content Manager, and Sales Executive intentionally excluded
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin',
+        'Marketing Manager',
+        'Campaign Manager',
+        'Client Admin',
+        'Client Viewer'
+      ];
+    }
+
+    function canViewCrm(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin',
+        'Marketing Manager',
+        'Sales Executive',
+        'Client Admin'
+      ];
+    }
+
+    function canManageCrm(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin',
+        'Marketing Manager',
+        'Sales Executive'
+      ];
+    }
+
+    function canViewContent(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin',
+        'Marketing Manager',
+        'Campaign Manager',
+        'Content Manager',
+        'Client Admin',
+        'Client Viewer'
+      ];
+    }
+
+    function canManageContent(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin',
+        'Marketing Manager',
+        'Content Manager'
+      ];
+    }
+
+    function canDecideApprovals(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin',
+        'Marketing Manager',
+        'Client Admin'
+      ];
+    }
+
+    function canProposeChanges(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin',
+        'Marketing Manager',
+        'Campaign Manager'
+      ];
+    }
+
+    function canExportReports(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin',
+        'Marketing Manager',
+        'Campaign Manager',
+        'Analyst',
+        'Sales Executive',
+        'Client Admin',
+        'Client Viewer'
+      ];
+    }
+
+    function canManageAutomation(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin',
+        'Marketing Manager',
+        'Campaign Manager'
+      ];
+    }
+
+    function canManageIntegrations(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin'
+      ];
+    }
+
+    function canViewAudit(orgId) {
+      return isActiveMember(orgId) && memberRole(orgId) in [
+        'Platform Super Admin',
+        'Agency Owner',
+        'Agency Admin'
+      ];
+    }
+
+    // -----------------------------------------------------------------------
+    // Validation Blueprints (called on BOTH create & update — no resource/diff)
+    // -----------------------------------------------------------------------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'activeOrgId', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('activeOrgId' in data) || (data.activeOrgId is string && isValidId(data.activeOrgId)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompanyDetails(details) {
+      return details is map
+        && details.keys().hasAll(['companyName', 'companySize', 'country', 'industry', 'companyRole'])
+        && details.keys().hasOnly(['companyName', 'companySize', 'country', 'industry', 'gstNumber', 'companyRole'])
+        && details.companyName is string && details.companyName.size() >= 2 && details.companyName.size() <= 120
+        && details.companySize is string && details.companySize in ['1-10', '11-50', '51-200', '200+']
+        && details.country is string && details.country.size() >= 2 && details.country.size() <= 80
+        && details.industry is string && details.industry.size() >= 2 && details.industry.size() <= 80
+        && details.companyRole is string && details.companyRole.size() >= 2 && details.companyRole.size() <= 80
+        && (!('gstNumber' in details) || (details.gstNumber is string && details.gstNumber.size() <= 20));
+    }
+
+    function isValidSoloDetails(details) {
+      return details is map
+        && details.keys().hasAll(['fullName', 'country', 'primaryFocus'])
+        && details.keys().hasOnly(['fullName', 'country', 'primaryFocus'])
+        && details.fullName is string && details.fullName.size() >= 2 && details.fullName.size() <= 120
+        && details.country is string && details.country.size() >= 2 && details.country.size() <= 80
+        && details.primaryFocus is string && details.primaryFocus in ['freelancer', 'consultant', 'creator', 'small business owner'];
+    }
+
+    function isValidOrganization(data, orgId) {
+      return data.keys().hasAll(['orgId', 'name', 'defaultCurrency', 'defaultTimezone', 'planTier', 'isDemo', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'name', 'defaultCurrency', 'defaultTimezone', 'planTier', 'plan', 'status', 'billingCycle', 'trialStartedAt', 'trialEndsAt', 'currentPeriodEnd', 'pastDueSince', 'cancelAtPeriodEnd', 'pendingDowngradePlan', 'accountType', 'companyDetails', 'soloDetails', 'chosenPlan', 'isDemo', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isValidCurrency(data.defaultCurrency)
+        && data.defaultTimezone is string && data.defaultTimezone.size() >= 1 && data.defaultTimezone.size() <= 64
+        && data.planTier is string && data.planTier in ['Trial', 'Starter', 'Professional', 'Agency', 'Enterprise']
+        && (!('plan' in data) || (data.plan is string && data.plan in ['free', 'pro', 'promax']))
+        && (!('status' in data) || (data.status is string && data.status in ['trialing', 'active', 'past_due', 'expired', 'canceled']))
+        && (!('billingCycle' in data) || (data.billingCycle is string && data.billingCycle in ['monthly', 'yearly']))
+        && (!('trialStartedAt' in data) || data.trialStartedAt is timestamp)
+        && (!('trialEndsAt' in data) || data.trialEndsAt is timestamp)
+        && (!('currentPeriodEnd' in data) || data.currentPeriodEnd is timestamp)
+        && (!('pastDueSince' in data) || data.pastDueSince is timestamp)
+        && (!('cancelAtPeriodEnd' in data) || data.cancelAtPeriodEnd is bool)
+        && (!('pendingDowngradePlan' in data) || (data.pendingDowngradePlan is string && data.pendingDowngradePlan in ['free', 'pro', 'promax']))
+        && (!('accountType' in data) || (data.accountType is string && data.accountType in ['company', 'solo']))
+        && (!('companyDetails' in data) || isValidCompanyDetails(data.companyDetails))
+        && (!('soloDetails' in data) || isValidSoloDetails(data.soloDetails))
+        && (!('chosenPlan' in data) || (data.chosenPlan is string && data.chosenPlan in ['free', 'pro', 'promax']))
+        && data.isDemo is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, orgId, uid) {
+      return data.keys().hasAll(['orgId', 'uid', 'displayName', 'role', 'assignedClientIds', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'uid', 'displayName', 'role', 'assignedClientIds', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidRole(data.role)
+        && data.assignedClientIds is list && data.assignedClientIds.size() <= 50
+        && (data.assignedClientIds.size() == 0 || data.assignedClientIds[0] is string)
+        && data.status is string && data.status in ['active', 'suspended', 'invited']
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data, orgId) {
+      return data.keys().hasAll(['orgId', 'name', 'industry', 'currency', 'timezone', 'status', 'isDemo', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'name', 'industry', 'currency', 'timezone', 'status', 'isDemo', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.industry is string && data.industry.size() <= 80
+        && isValidCurrency(data.currency)
+        && data.timezone is string && data.timezone.size() <= 64
+        && data.status is string && data.status in ['Active', 'Paused', 'Archived']
+        && data.isDemo is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClientCosts(data, orgId, clientId) {
+      return data.keys().hasAll(['orgId', 'clientId', 'monthlyBudget', 'currency', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'clientId', 'monthlyBudget', 'targetCpa', 'targetRoas', 'currency', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.clientId is string && data.clientId == clientId
+        && (data.monthlyBudget is int || data.monthlyBudget is float) && data.monthlyBudget >= 0
+        && (!('targetCpa' in data) || ((data.targetCpa is int || data.targetCpa is float) && data.targetCpa >= 0))
+        && (!('targetRoas' in data) || ((data.targetRoas is int || data.targetRoas is float) && data.targetRoas >= 0))
+        && isValidCurrency(data.currency)
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLead(data, orgId) {
+      return data.keys().hasAll(['orgId', 'clientId', 'clientName', 'name', 'company', 'email', 'phone', 'stage', 'priority', 'owner', 'dueDate', 'estimatedValueInr', 'utmSource', 'utmCampaign', 'utmMedium', 'channel', 'consentStatus', 'consentUpdatedAt', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'clientId', 'clientName', 'name', 'company', 'email', 'phone', 'stage', 'priority', 'owner', 'dueDate', 'estimatedValueInr', 'utmSource', 'utmCampaign', 'utmMedium', 'channel', 'consentStatus', 'consentUpdatedAt', 'duplicateOfId', 'duplicateReason', 'activities', 'isDemo', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.clientId is string && isValidId(data.clientId)
+        && data.clientName is string && data.clientName.size() <= 120
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.company is string && data.company.size() <= 120
+        && data.email is string && data.email.size() <= 200
+        && data.phone is string && data.phone.size() <= 40
+        && data.stage is string && data.stage in ['New', 'Contacted', 'Qualified', 'Proposal', 'Won', 'Lost']
+        && data.priority is string && data.priority in ['High', 'Medium', 'Low']
+        && data.owner is string && data.owner.size() <= 120
+        && data.dueDate is string && data.dueDate.size() <= 32
+        && (data.estimatedValueInr is int || data.estimatedValueInr is float) && data.estimatedValueInr >= 0
+        && data.utmSource is string && data.utmSource.size() <= 80
+        && data.utmCampaign is string && data.utmCampaign.size() <= 120
+        && data.utmMedium is string && data.utmMedium.size() <= 80
+        && data.channel is string && data.channel in ['Google Ads', 'Meta Ads', 'Organic', 'Referral']
+        && data.consentStatus is string && data.consentStatus in ['Granted', 'Pending', 'Withdrawn']
+        && data.consentUpdatedAt is string && data.consentUpdatedAt.size() <= 64
+        && (!('activities' in data) || (data.activities is list && data.activities.size() <= 50))
+        && (!('duplicateOfId' in data) || (data.duplicateOfId is string && data.duplicateOfId.size() <= 128))
+        && (!('duplicateReason' in data) || (data.duplicateReason is string && data.duplicateReason.size() <= 300))
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApproval(data, orgId) {
+      return data.keys().hasAll(['orgId', 'clientId', 'clientName', 'type', 'title', 'requester', 'requesterRole', 'riskLevel', 'status', 'rationale', 'beforeSummary', 'afterSummary', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'clientId', 'clientName', 'type', 'title', 'requester', 'requesterRole', 'requestedAt', 'riskLevel', 'status', 'rationale', 'beforeSummary', 'afterSummary', 'decisionBy', 'decisionAt', 'decisionReason', 'isDemo', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.clientId is string && isValidId(data.clientId)
+        && data.clientName is string && data.clientName.size() <= 120
+        && data.type is string && data.type in ['Budget Change', 'Campaign Pause', 'Report Send', 'Content Publish']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.requester is string && data.requester.size() <= 120
+        && isValidRole(data.requesterRole)
+        && data.riskLevel is string && data.riskLevel in ['High', 'Medium', 'Low']
+        && data.status is string && data.status in ['Pending', 'Approved', 'Rejected']
+        && data.rationale is string && data.rationale.size() <= 600
+        && data.beforeSummary is map
+        && data.afterSummary is map
+        && (!('decisionReason' in data) || (data.decisionReason is string && data.decisionReason.size() <= 600))
+        && (!('decisionBy' in data) || (data.decisionBy is string && data.decisionBy.size() <= 120))
+        && (!('decisionAt' in data) || (data.decisionAt is string && data.decisionAt.size() <= 64))
+        && (!('requestedAt' in data) || (data.requestedAt is string && data.requestedAt.size() <= 64))
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedReport(data, orgId) {
+      return data.keys().hasAll(['orgId', 'name', 'metrics', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'name', 'clientId', 'metrics', 'channel', 'rangePreset', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.metrics is list && data.metrics.size() <= 25
+        && (data.metrics.size() == 0 || data.metrics[0] is string)
+        && (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128))
+        && (!('channel' in data) || (data.channel is string && data.channel.size() <= 40))
+        && (!('rangePreset' in data) || (data.rangePreset is string && data.rangePreset.size() <= 40))
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAutomationRule(data, orgId) {
+      return data.keys().hasAll(['orgId', 'name', 'clientScope', 'metric', 'condition', 'threshold', 'channel', 'recipient', 'actionKind', 'enabled', 'requiresApproval', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'name', 'clientScope', 'metric', 'condition', 'threshold', 'channel', 'recipient', 'actionKind', 'enabled', 'lastTriggered', 'requiresApproval', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.clientScope is string && data.clientScope.size() <= 120
+        && data.metric is string && data.metric.size() <= 80
+        && data.condition is string && data.condition in ['exceeds', 'drops below', 'increases by %', 'is delayed more than']
+        && data.threshold is string && data.threshold.size() <= 64
+        && data.channel is string && data.channel in ['In-App', 'Email', 'Slack (planned)', 'WhatsApp (planned)']
+        && data.recipient is string && data.recipient.size() <= 160
+        && data.actionKind is string && data.actionKind in ['Notification', 'Recommendation', 'Execution (requires approval)']
+        && data.enabled is bool
+        && data.requiresApproval is bool
+        && (data.actionKind != 'Execution (requires approval)' || data.requiresApproval == true)
+        && (!('lastTriggered' in data) || (data.lastTriggered is string && data.lastTriggered.size() <= 64))
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContentItem(data, orgId) {
+      return data.keys().hasAll(['orgId', 'clientId', 'clientName', 'title', 'platform', 'publishSupport', 'scheduledDate', 'scheduledTime', 'status', 'assignee', 'caption', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'clientId', 'clientName', 'title', 'platform', 'publishSupport', 'scheduledDate', 'scheduledTime', 'status', 'assignee', 'caption', 'reviewerNote', 'updatedAtLabel', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.clientId is string && isValidId(data.clientId)
+        && data.clientName is string && data.clientName.size() <= 120
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.platform is string && data.platform in ['Instagram', 'LinkedIn', 'Facebook', 'YouTube Shorts', 'GBP Post']
+        && data.publishSupport is string && data.publishSupport.size() <= 80
+        && data.scheduledDate is string && data.scheduledDate.size() <= 32
+        && data.scheduledTime is string && data.scheduledTime.size() <= 16
+        && data.status is string && data.status in ['Draft', 'In Review', 'Approved', 'Scheduled']
+        && data.assignee is string && data.assignee.size() <= 120
+        && data.caption is string && data.caption.size() <= 2000
+        && (!('reviewerNote' in data) || (data.reviewerNote is string && data.reviewerNote.size() <= 500))
+        && (!('updatedAtLabel' in data) || (data.updatedAtLabel is string && data.updatedAtLabel.size() <= 64))
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIntegrationMetadata(data, orgId, providerId) {
+      // STRICT: metadata only — OAuth tokens and developerToken are excluded by hasOnly()
+      return data.keys().hasAll(['orgId', 'providerId', 'status', 'tokenHealth', 'scopesRequested', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'providerId', 'name', 'vendor', 'category', 'status', 'approvalRequired', 'approvalNote', 'accountLabel', 'clientId', 'accountId', 'scopesRequested', 'lastSync', 'tokenHealth', 'syncFrequency', 'errorTitle', 'errorDetail', 'nextStep', 'isDemoAdapter', 'apiVersion', 'accessTier', 'consentId', 'secretRefName', 'dataMode', 'freshness', 'lastErrorCode', 'featureFlagEnabled', 'quotaSummary', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.providerId is string && data.providerId == providerId
+        && data.providerId in ['google_ads', 'meta_ads', 'ga4', 'search_console', 'business_profile']
+        && data.status is string && data.status in ['connected', 'disconnected', 'error_expired', 'error_revoked', 'error_quota']
+        && data.tokenHealth is string && data.tokenHealth.size() <= 40
+        && data.scopesRequested is list && data.scopesRequested.size() <= 15
+        && (data.scopesRequested.size() == 0 || data.scopesRequested[0] is string)
+        && (!('accountLabel' in data) || (data.accountLabel is string && data.accountLabel.size() <= 160))
+        && (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128))
+        && (!('accountId' in data) || (data.accountId is string && data.accountId.size() <= 128))
+        && (!('apiVersion' in data) || (data.apiVersion is string && data.apiVersion.size() <= 32))
+        && (!('accessTier' in data) || (data.accessTier is string && data.accessTier.size() <= 64))
+        && (!('consentId' in data) || (data.consentId is string && data.consentId.size() <= 128))
+        && (!('secretRefName' in data) || (data.secretRefName is string && data.secretRefName.size() <= 260))
+        && (!('dataMode' in data) || (data.dataMode is string && data.dataMode in ['demo', 'live']))
+        && (!('freshness' in data) || (data.freshness is string && data.freshness in ['Live', 'Fresh', 'Delayed', 'Incomplete', 'Demo']))
+        && (!('lastErrorCode' in data) || (data.lastErrorCode is string && data.lastErrorCode.size() <= 64))
+        && (!('featureFlagEnabled' in data) || data.featureFlagEnabled is bool)
+        && (!('quotaSummary' in data) || (data.quotaSummary is string && data.quotaSummary.size() <= 240))
+        && (!('lastSync' in data) || (data.lastSync is string && data.lastSync.size() <= 64))
+        && (!('errorTitle' in data) || (data.errorTitle is string && data.errorTitle.size() <= 120))
+        && (!('errorDetail' in data) || (data.errorDetail is string && data.errorDetail.size() <= 500))
+        && (!('nextStep' in data) || (data.nextStep is string && data.nextStep.size() <= 300))
+        && (!('isDemoAdapter' in data) || data.isDemoAdapter is bool)
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiInsight(data, orgId) {
+      return data.keys().hasAll(['orgId', 'title', 'clientName', 'summary', 'evidence', 'dateRange', 'caveats', 'confidence', 'suggestedAction', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'title', 'clientName', 'summary', 'evidence', 'dateRange', 'caveats', 'confidence', 'suggestedAction', 'status', 'decisionReason', 'generatedAt', 'isDemo', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.clientName is string && data.clientName.size() <= 120
+        && data.summary is string && data.summary.size() <= 1200
+        && data.evidence is list && data.evidence.size() <= 15
+        && (data.evidence.size() == 0 || data.evidence[0] is string)
+        && data.dateRange is string && data.dateRange.size() <= 80
+        && data.caveats is string && data.caveats.size() <= 800
+        && data.confidence is string && data.confidence in ['High', 'Medium', 'Low']
+        && data.suggestedAction is string && data.suggestedAction.size() <= 300
+        && data.status is string && data.status in ['Pending Review', 'Approved', 'Rejected']
+        && (!('decisionReason' in data) || (data.decisionReason is string && data.decisionReason.size() <= 600))
+        && (!('generatedAt' in data) || (data.generatedAt is string && data.generatedAt.size() <= 64))
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScheduledReport(data, orgId) {
+      return data.keys().hasAll(['orgId', 'name', 'templateId', 'clientName', 'frequency', 'recipients', 'active', 'lastStatus', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'name', 'templateId', 'clientName', 'frequency', 'nextRun', 'recipients', 'active', 'lastStatus', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.templateId is string && data.templateId.size() <= 80
+        && data.clientName is string && data.clientName.size() <= 120
+        && data.frequency is string && data.frequency in ['Weekly', 'Bi-weekly', 'Monthly']
+        && (!('nextRun' in data) || (data.nextRun is string && data.nextRun.size() <= 64))
+        && data.recipients is list && data.recipients.size() <= 20
+        && (data.recipients.size() == 0 || data.recipients[0] is string)
+        && data.active is bool
+        && data.lastStatus is string && data.lastStatus in ['Preview ready', 'Queued (DEMO)', 'Paused']
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivacyRequest(data, orgId) {
+      return data.keys().hasAll(['orgId', 'type', 'subjectEmail', 'clientName', 'requestedBy', 'requestedAt', 'status', 'dueDate', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'type', 'subjectEmail', 'clientName', 'requestedBy', 'requestedAt', 'status', 'dueDate', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.type is string && data.type in ['Data Export', 'Data Deletion']
+        && data.subjectEmail is string && data.subjectEmail.size() >= 3 && data.subjectEmail.size() <= 200
+        && data.clientName is string && data.clientName.size() <= 120
+        && data.requestedBy is string && data.requestedBy.size() <= 120
+        && data.requestedAt is string && data.requestedAt.size() <= 32
+        && data.status is string && data.status in ['Pending Review', 'In Progress', 'Completed (DEMO)']
+        && data.dueDate is string && data.dueDate.size() <= 64
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhiteLabelSetting(data, orgId) {
+      return data.keys().hasAll(['orgId', 'agencyName', 'logoText', 'primaryColor', 'accentColor', 'footerText', 'customDomainNote', 'showDemoWatermark', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'agencyName', 'logoText', 'primaryColor', 'accentColor', 'footerText', 'customDomainNote', 'showDemoWatermark', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.agencyName is string && data.agencyName.size() >= 2 && data.agencyName.size() <= 120
+        && data.logoText is string && data.logoText.size() >= 1 && data.logoText.size() <= 12
+        && data.primaryColor is string && data.primaryColor.size() <= 20
+        && data.accentColor is string && data.accentColor.size() <= 20
+        && data.footerText is string && data.footerText.size() <= 300
+        && data.customDomainNote is string && data.customDomainNote.size() <= 200
+        && data.showDemoWatermark is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRetentionSetting(data, orgId) {
+      return data.keys().hasAll(['orgId', 'rawAnalyticsMonths', 'crmLeadMonths', 'auditLogYears', 'exportedReportsDays', 'currencyDefault', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'rawAnalyticsMonths', 'crmLeadMonths', 'auditLogYears', 'exportedReportsDays', 'currencyDefault', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.orgId is string && data.orgId == orgId
+        && data.rawAnalyticsMonths is int && data.rawAnalyticsMonths >= 1 && data.rawAnalyticsMonths <= 120
+        && data.crmLeadMonths is int && data.crmLeadMonths >= 1 && data.crmLeadMonths <= 120
+        && data.auditLogYears is int && data.auditLogYears >= 1 && data.auditLogYears <= 20
+        && data.exportedReportsDays is int && data.exportedReportsDays >= 7 && data.exportedReportsDays <= 365
+        && isValidCurrency(data.currencyDefault)
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // Private User Profile (owner-only — zero blanket reads)
+    // -----------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isVerified() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isVerified() && isValidId(uid) && request.auth.uid == uid
+        && isValidUserProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid) && request.auth.uid == uid
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeOrgId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Invitations (single-use, expiring — managed via Cloud Functions)
+    // -----------------------------------------------------------------------
+    match /invitations/{inviteId} {
+      allow get: if isVerified() && isValidId(inviteId)
+        && existing().status == 'pending'
+        && existing().email == request.auth.token.email;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Rate limit counters — strictly backend only
+    match /_rateLimits/{key} {
+      allow read, write: if false;
+    }
+
+    // OAuth PKCE transient state — strictly backend only (Cloud Functions)
+    match /_oauthStates/{stateHash} {
+      allow read, write: if false;
+    }
+
+    // Processed payment webhook event IDs — idempotency ledger, strictly backend only
+    match /_processedWebhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Multi-tenant Organizations
+    // -----------------------------------------------------------------------
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && isActiveMember(orgId);
+      allow list: if false;
+      // Atomic bootstrap: first user creates org AND their own Agency Owner member doc in one batch.
+      // Clients CANNOT spoof paid plan, billing status, trial dates, or currentPeriodEnd on create.
+      allow create: if isVerified() && isValidId(orgId)
+        && isValidOrganization(incoming(), orgId)
+        && !incoming().keys().hasAny(['plan', 'status', 'billingCycle', 'trialStartedAt', 'trialEndsAt', 'currentPeriodEnd', 'pastDueSince', 'cancelAtPeriodEnd', 'pendingDowngradePlan'])
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !exists(/databases/$(database)/documents/organizations/$(orgId))
+        && existsAfter(memberPath(orgId))
+        && getAfter(memberPath(orgId)).data.role == 'Agency Owner'
+        && getAfter(memberPath(orgId)).data.status == 'active';
+      // Billing fields (plan, status, billingCycle, trialStartedAt, trialEndsAt, currentPeriodEnd,
+      // pastDueSince, cancelAtPeriodEnd, pendingDowngradePlan, chosenPlan) are strictly backend-only.
+      allow update: if isValidId(orgId)
+        && isValidOrganization(incoming(), orgId)
+        && canManageOrg(orgId)
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'defaultCurrency', 'defaultTimezone', 'accountType', 'companyDetails', 'soloDetails', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+
+      // GST Invoices — read-only for org managers; written strictly by backend billing functions/webhooks
+      match /invoices/{invoiceId} {
+        allow get: if isValidId(orgId) && isValidId(invoiceId) && canManageOrg(orgId);
+        allow list: if canManageOrg(orgId) && existing().orgId == orgId;
+        allow create, update, delete: if false;
+      }
+
+      // Payment History — read-only for org managers; written strictly by backend billing functions/webhooks
+      match /payments/{paymentId} {
+        allow get: if isValidId(orgId) && isValidId(paymentId) && canManageOrg(orgId);
+        allow list: if canManageOrg(orgId) && existing().orgId == orgId;
+        allow create, update, delete: if false;
+      }
+
+      // Authoritative membership records
+      match /members/{uid} {
+        allow get: if isValidId(orgId) && isValidId(uid) && isVerified()
+          && (request.auth.uid == uid || canManageOrg(orgId));
+        allow list: if isActiveMember(orgId) && existing().orgId == orgId && canManageOrg(orgId);
+        // Self-create ONLY as atomic Agency Owner bootstrap on brand-new org
+        allow create: if isVerified() && isValidId(orgId) && isValidId(uid)
+          && isValidMember(incoming(), orgId, uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (request.auth.uid == uid
+              && incoming().role == 'Agency Owner'
+              && incoming().status == 'active'
+              && !exists(/databases/$(database)/documents/organizations/$(orgId))
+              && existsAfter(/databases/$(database)/documents/organizations/$(orgId))
+              && getAfter(/databases/$(database)/documents/organizations/$(orgId)).data.createdBy == request.auth.uid)
+            || canManageOrg(orgId)
+          );
+        // Prevent self-escalation: only org managers can change role/assignedClientIds/status
+        allow update: if isValidId(orgId) && isValidId(uid)
+          && isValidMember(incoming(), orgId, uid)
+          && canManageOrg(orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().uid == existing().uid
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'assignedClientIds', 'status', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(orgId) && isValidId(uid) && canManageOrg(orgId) && uid != request.auth.uid;
+      }
+
+      // Clients (non-cost metadata)
+      match /clients/{clientId} {
+        allow get: if isValidId(orgId) && isValidId(clientId) && hasClientScope(orgId, clientId);
+        allow list: if isActiveMember(orgId) && existing().orgId == orgId
+          && (isOrgWideRole(orgId) || (resource.id in memberData(orgId).assignedClientIds));
+        allow create: if isValidId(orgId) && isValidId(clientId)
+          && isValidClient(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canManageClients(orgId);
+        allow update: if isValidId(orgId) && isValidId(clientId)
+          && isValidClient(incoming(), orgId)
+          && canManageClients(orgId)
+          && hasClientScope(orgId, clientId)
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'industry', 'currency', 'timezone', 'status', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(orgId) && isValidId(clientId) && canManageOrg(orgId);
+
+        // Cost-restricted subcollection — BLOCKED for Analyst, Content Manager, Sales Executive
+        match /private/{docId} {
+          allow get: if isValidId(orgId) && isValidId(clientId) && isValidId(docId)
+            && docId == 'costs'
+            && hasClientScope(orgId, clientId)
+            && canViewCosts(orgId);
+          allow list: if false;
+          allow create: if isValidId(orgId) && isValidId(clientId) && docId == 'costs'
+            && isValidClientCosts(incoming(), orgId, clientId)
+            && incoming().createdBy == request.auth.uid
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && canManageClients(orgId)
+            && canViewCosts(orgId);
+          allow update: if isValidId(orgId) && isValidId(clientId) && docId == 'costs'
+            && isValidClientCosts(incoming(), orgId, clientId)
+            && canManageClients(orgId)
+            && canViewCosts(orgId)
+            && incoming().orgId == existing().orgId
+            && incoming().clientId == existing().clientId
+            && incoming().createdBy == existing().createdBy
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'targetCpa', 'targetRoas', 'currency', 'updatedBy', 'updatedAt']);
+          allow delete: if false;
+        }
+      }
+
+      // Leads (CRM)
+      match /leads/{leadId} {
+        allow get: if isValidId(orgId) && isValidId(leadId)
+          && canViewCrm(orgId) && hasClientScope(orgId, existing().clientId);
+        allow list: if canViewCrm(orgId) && existing().orgId == orgId
+          && (isOrgWideRole(orgId) || (existing().clientId in memberData(orgId).assignedClientIds));
+        allow create: if isValidId(orgId) && isValidId(leadId)
+          && isValidLead(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canManageCrm(orgId)
+          && hasClientScope(orgId, incoming().clientId);
+        allow update: if isValidId(orgId) && isValidId(leadId)
+          && isValidLead(incoming(), orgId)
+          && canManageCrm(orgId)
+          && hasClientScope(orgId, existing().clientId)
+          && incoming().orgId == existing().orgId
+          && incoming().clientId == existing().clientId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'priority', 'owner', 'dueDate', 'estimatedValueInr', 'consentStatus', 'consentUpdatedAt', 'activities', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(orgId) && isValidId(leadId) && canManageOrg(orgId);
+      }
+
+      // Approvals (terminal state lock once Approved/Rejected)
+      match /approvals/{approvalId} {
+        allow get: if isValidId(orgId) && isValidId(approvalId)
+          && isActiveMember(orgId) && hasClientScope(orgId, existing().clientId);
+        allow list: if isActiveMember(orgId) && existing().orgId == orgId
+          && (isOrgWideRole(orgId) || (existing().clientId in memberData(orgId).assignedClientIds));
+        allow create: if isValidId(orgId) && isValidId(approvalId)
+          && isValidApproval(incoming(), orgId)
+          && incoming().status == 'Pending'
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canProposeChanges(orgId)
+          && hasClientScope(orgId, incoming().clientId);
+        allow update: if isValidId(orgId) && isValidId(approvalId)
+          && isValidApproval(incoming(), orgId)
+          && canDecideApprovals(orgId)
+          && hasClientScope(orgId, existing().clientId)
+          && existing().status == 'Pending'
+          && incoming().status in ['Approved', 'Rejected']
+          && incoming().orgId == existing().orgId
+          && incoming().clientId == existing().clientId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decisionBy', 'decisionAt', 'decisionReason', 'updatedBy', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // Immutable Audit Logs — BACKEND (Cloud Functions) ONLY for writes
+      match /auditLogs/{logId} {
+        allow get: if isValidId(orgId) && isValidId(logId) && canViewAudit(orgId);
+        allow list: if canViewAudit(orgId) && existing().orgId == orgId;
+        allow create, update, delete: if false;
+      }
+
+      // Saved Reports
+      match /savedReports/{reportId} {
+        allow get: if isValidId(orgId) && isValidId(reportId) && canExportReports(orgId);
+        allow list: if canExportReports(orgId) && existing().orgId == orgId;
+        allow create: if isValidId(orgId) && isValidId(reportId)
+          && isValidSavedReport(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canExportReports(orgId);
+        allow update: if isValidId(orgId) && isValidId(reportId)
+          && isValidSavedReport(incoming(), orgId)
+          && canExportReports(orgId)
+          && existing().createdBy == request.auth.uid
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'clientId', 'metrics', 'channel', 'rangePreset', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(orgId) && isValidId(reportId)
+          && (canManageOrg(orgId) || (canExportReports(orgId) && existing().createdBy == request.auth.uid));
+      }
+
+      // Automation Rules (Execution ALWAYS locked to requiresApproval == true)
+      match /automationRules/{ruleId} {
+        allow get: if isValidId(orgId) && isValidId(ruleId) && isActiveMember(orgId);
+        allow list: if isActiveMember(orgId) && existing().orgId == orgId;
+        allow create: if isValidId(orgId) && isValidId(ruleId)
+          && isValidAutomationRule(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canManageAutomation(orgId);
+        allow update: if isValidId(orgId) && isValidId(ruleId)
+          && isValidAutomationRule(incoming(), orgId)
+          && canManageAutomation(orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'metric', 'condition', 'threshold', 'channel', 'recipient', 'enabled', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(orgId) && isValidId(ruleId) && canManageOrg(orgId);
+      }
+
+      // Content Calendar Items
+      match /contentItems/{contentId} {
+        allow get: if isValidId(orgId) && isValidId(contentId)
+          && canViewContent(orgId) && hasClientScope(orgId, existing().clientId);
+        allow list: if canViewContent(orgId) && existing().orgId == orgId
+          && (isOrgWideRole(orgId) || (existing().clientId in memberData(orgId).assignedClientIds));
+        allow create: if isValidId(orgId) && isValidId(contentId)
+          && isValidContentItem(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canManageContent(orgId)
+          && hasClientScope(orgId, incoming().clientId);
+        allow update: if isValidId(orgId) && isValidId(contentId)
+          && isValidContentItem(incoming(), orgId)
+          && hasClientScope(orgId, existing().clientId)
+          && incoming().orgId == existing().orgId
+          && incoming().clientId == existing().clientId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'platform', 'publishSupport', 'scheduledDate', 'scheduledTime', 'status', 'assignee', 'caption', 'reviewerNote', 'updatedAtLabel', 'updatedBy', 'updatedAt'])
+          && (
+            (canDecideApprovals(orgId) && incoming().status in ['Draft', 'In Review', 'Approved', 'Scheduled'])
+            || (canManageContent(orgId) && incoming().status in ['Draft', 'In Review'])
+          );
+        allow delete: if isValidId(orgId) && isValidId(contentId) && canManageOrg(orgId);
+      }
+
+      // Integrations metadata ONLY (never OAuth tokens)
+      match /integrations/{providerId} {
+        allow get: if isValidId(orgId) && isValidId(providerId) && isActiveMember(orgId);
+        allow list: if isActiveMember(orgId) && existing().orgId == orgId;
+        allow create: if isValidId(orgId) && isValidId(providerId)
+          && isValidIntegrationMetadata(incoming(), orgId, providerId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canManageIntegrations(orgId);
+        allow update: if isValidId(orgId) && isValidId(providerId)
+          && isValidIntegrationMetadata(incoming(), orgId, providerId)
+          && canManageIntegrations(orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().providerId == existing().providerId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'tokenHealth', 'accountLabel', 'scopesRequested', 'lastSync', 'errorTitle', 'errorDetail', 'nextStep', 'accessTier', 'freshness', 'lastErrorCode', 'quotaSummary', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(orgId) && isValidId(providerId) && canManageOrg(orgId);
+
+        // Server-written OAuth consent history (immutable from client SDK)
+        match /consents/{consentId} {
+          allow get: if isValidId(orgId) && isValidId(providerId) && isValidId(consentId)
+            && (canManageIntegrations(orgId) || canViewAudit(orgId));
+          allow list: if (canManageIntegrations(orgId) || canViewAudit(orgId))
+            && existing().orgId == orgId;
+          allow create, update, delete: if false;
+        }
+      }
+
+      // Raw provider responses — strictly restricted to Org Owners/Admins; backend writes ONLY
+      match /rawProviderResponses/{rawId} {
+        allow get: if isValidId(orgId) && isValidId(rawId) && canManageIntegrations(orgId);
+        allow list: if canManageIntegrations(orgId) && existing().orgId == orgId;
+        allow create, update, delete: if false;
+      }
+
+      // Normalized metrics with full provenance — backend writes ONLY
+      match /normalizedMetrics/{metricDocId} {
+        allow get: if isValidId(orgId) && isValidId(metricDocId)
+          && hasClientScope(orgId, existing().clientId);
+        allow list: if isActiveMember(orgId) && existing().orgId == orgId
+          && (isOrgWideRole(orgId) || (existing().clientId in memberData(orgId).assignedClientIds));
+        allow create, update, delete: if false;
+
+        // Cost-restricted metric fields — blocked for Analyst, Content Manager, Sales Executive
+        match /private/{docId} {
+          allow get: if isValidId(orgId) && isValidId(metricDocId) && docId == 'costs'
+            && hasClientScope(orgId, existing().clientId)
+            && canViewCosts(orgId);
+          allow list: if false;
+          allow create, update, delete: if false;
+        }
+      }
+
+      // Sync engine job logs — backend writes ONLY
+      match /syncJobs/{jobId} {
+        allow get: if isValidId(orgId) && isValidId(jobId)
+          && hasClientScope(orgId, existing().clientId);
+        allow list: if isActiveMember(orgId) && existing().orgId == orgId
+          && (isOrgWideRole(orgId) || (existing().clientId in memberData(orgId).assignedClientIds));
+        allow create, update, delete: if false;
+      }
+
+      // AI Insight Cards (human-reviewed DEMO/grounded insights)
+      match /aiInsights/{insightId} {
+        allow get: if isValidId(orgId) && isValidId(insightId) && isActiveMember(orgId);
+        allow list: if isActiveMember(orgId) && existing().orgId == orgId;
+        allow create: if isValidId(orgId) && isValidId(insightId)
+          && isValidAiInsight(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canProposeChanges(orgId);
+        allow update: if isValidId(orgId) && isValidId(insightId)
+          && isValidAiInsight(incoming(), orgId)
+          && canDecideApprovals(orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decisionReason', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(orgId) && isValidId(insightId) && canManageOrg(orgId);
+      }
+
+      // Scheduled Reports (automated report delivery rules)
+      match /scheduledReports/{scheduleId} {
+        allow get: if isValidId(orgId) && isValidId(scheduleId) && canExportReports(orgId);
+        allow list: if canExportReports(orgId) && existing().orgId == orgId;
+        allow create: if isValidId(orgId) && isValidId(scheduleId)
+          && isValidScheduledReport(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canExportReports(orgId);
+        allow update: if isValidId(orgId) && isValidId(scheduleId)
+          && isValidScheduledReport(incoming(), orgId)
+          && canManageOrg(orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'frequency', 'nextRun', 'recipients', 'active', 'lastStatus', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(orgId) && isValidId(scheduleId) && canManageOrg(orgId);
+      }
+
+      // Privacy Requests (DPDP/GDPR queue — immutable history, no client deletes)
+      match /privacyRequests/{requestId} {
+        allow get: if isValidId(orgId) && isValidId(requestId) && canViewAudit(orgId);
+        allow list: if canViewAudit(orgId) && existing().orgId == orgId;
+        allow create: if isValidId(orgId) && isValidId(requestId)
+          && isValidPrivacyRequest(incoming(), orgId)
+          && incoming().status == 'Pending Review'
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isActiveMember(orgId);
+        allow update: if isValidId(orgId) && isValidId(requestId)
+          && isValidPrivacyRequest(incoming(), orgId)
+          && canViewAudit(orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedBy', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // Organization settings docs (whiteLabel, retention)
+      match /settings/{settingId} {
+        allow get: if isValidId(orgId) && isValidId(settingId)
+          && settingId in ['whiteLabel', 'retention']
+          && isActiveMember(orgId);
+        allow list: if false;
+        allow create: if isValidId(orgId) && isValidId(settingId)
+          && canManageOrg(orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (settingId == 'whiteLabel' && isValidWhiteLabelSetting(incoming(), orgId))
+            || (settingId == 'retention' && isValidRetentionSetting(incoming(), orgId))
+          );
+        allow update: if isValidId(orgId) && isValidId(settingId)
+          && canManageOrg(orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (settingId == 'whiteLabel' && isValidWhiteLabelSetting(incoming(), orgId))
+            || (settingId == 'retention' && isValidRetentionSetting(incoming(), orgId))
+          );
+        allow delete: if false;
+      }
+    }
+  }
+}

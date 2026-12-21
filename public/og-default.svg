@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="DigiManagePro — Multi-Client Marketing Workspace">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="100%" stop-color="#EEF2FF" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <rect x="64" y="64" width="1072" height="502" rx="28" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="2" />
+  <rect x="120" y="132" width="56" height="56" rx="14" fill="#4F46E5" />
+  <text x="148" y="170" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="30" font-weight="600" fill="#FFFFFF">D</text>
+  <text x="196" y="170" font-family="Inter, system-ui, sans-serif" font-size="30" font-weight="600" fill="#0F172A">DigiManagePro</text>
+  <text x="120" y="274" font-family="Inter, system-ui, sans-serif" font-size="54" font-weight="600" fill="#0F172A">Every client&apos;s performance</text>
+  <text x="120" y="340" font-family="Inter, system-ui, sans-serif" font-size="54" font-weight="600" fill="#0F172A">in one calm workspace.</text>
+  <text x="120" y="408" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#475569">Ad spend, GA4 sessions, CRM leads, approvals, and client reports</text>
+  <text x="120" y="444" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#475569">with honest definitions and 10-role access control.</text>
+  <rect x="120" y="492" width="212" height="36" rx="8" fill="#F1F5F9" stroke="#E5E7EB" />
+  <text x="226" y="516" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="500" fill="#0F172A">DEMO DATA preview</text>
+  <g transform="translate(830, 198)">
+    <rect width="246" height="254" rx="16" fill="#F8FAFC" stroke="#E5E7EB" stroke-width="1.5" />
+    <rect x="24" y="28" width="90" height="12" rx="6" fill="#CBD5E1" />
+    <rect x="24" y="52" width="136" height="22" rx="6" fill="#4F46E5" />
+    <polyline points="24,180 62,158 100,164 138,136 176,142 222,108" fill="none" stroke="#14B8A6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+    <line x1="24" y1="208" x2="222" y2="208" stroke="#E5E7EB" stroke-width="2" />
+    <rect x="24" y="220" width="60" height="10" rx="5" fill="#94A3B8" />
+    <rect x="162" y="220" width="60" height="10" rx="5" fill="#CBD5E1" />
+  </g>
+</svg>

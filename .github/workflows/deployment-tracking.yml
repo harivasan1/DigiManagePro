@@ -1,0 +1,71 @@
+name: Deployment Tracking
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  verify-live-site:
+    if: github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    env:
+      SITE_URL: ${{ github.event.deployment_status.environment_url }}
+      ENV_NAME: ${{ github.event.deployment_status.environment }}
+      COMMIT_SHA: ${{ github.sha }}
+    steps:
+      - name: Check public pages respond
+        id: pages
+        run: |
+          FAILED=0
+          for path in / /features /pricing /contact /robots.txt /sitemap.xml; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -L "$SITE_URL$path")
+            echo "$path -> $code"
+            echo "| $path | $code |" >> pages.md
+            if [ "$code" != "200" ]; then FAILED=1; fi
+          done
+          echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
+
+      - name: Check private pages are noindex
+        id: noindex
+        run: |
+          FAILED=0
+          for path in /billing /settings /login; do
+            hdr=$(curl -s -I -L "$SITE_URL$path" | grep -i "x-robots-tag" || true)
+            echo "$path -> ${hdr:-missing}"
+            if ! echo "$hdr" | grep -qi "noindex"; then FAILED=1; fi
+          done
+          echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
+
+      - name: Write deployment summary
+        run: |
+          {
+            echo "## Deployment record"
+            echo "- Environment: $ENV_NAME"
+            echo "- URL: $SITE_URL"
+            echo "- Commit: $COMMIT_SHA"
+            echo "- Time (UTC): $(date -u +'%Y-%m-%d %H:%M:%S')"
+            echo ""
+            echo "| Page | HTTP status |"
+            echo "|---|---|"
+            cat pages.md
+            echo ""
+            echo "Private pages noindex check failed: ${{ steps.noindex.outputs.failed }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open an issue if checks failed
+        if: steps.pages.outputs.failed == '1' || steps.noindex.outputs.failed == '1'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Deployment check failed (${process.env.ENV_NAME})`,
+              body: `Commit ${process.env.COMMIT_SHA}\nURL: ${process.env.SITE_URL}\nSee the Actions run for details.`
+            });
+      - name: Fail the job if checks failed
+        if: steps.pages.outputs.failed == '1' || steps.noindex.outputs.failed == '1'
+        run: exit 1

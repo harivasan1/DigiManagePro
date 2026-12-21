@@ -1,0 +1,26 @@
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /verify-email
+Disallow: /accept-invite
+Disallow: /setup-account
+Disallow: /onboarding
+Disallow: /billing
+Disallow: /settings
+Disallow: /clients
+Disallow: /campaigns
+Disallow: /analytics
+Disallow: /integrations
+Disallow: /leads
+Disallow: /content
+Disallow: /ai-copilot
+Disallow: /approvals
+Disallow: /automation
+Disallow: /reports
+Disallow: /team-roles
+Disallow: /design-system
+Disallow: /modules
+
+Sitemap: https://example.com/sitemap.xml

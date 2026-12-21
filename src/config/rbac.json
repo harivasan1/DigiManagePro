@@ -1,0 +1,161 @@
+{
+  "version": "1.0.0",
+  "description": "Single source of truth for DigiManagePro's 10 roles, tenant scopes, and permissions. Shared by React frontend, Firestore Security Rules, and Cloud Functions 2nd Gen.",
+  "permissions": [
+    { "key": "org:manage", "label": "Manage Organization", "group": "Workspace", "description": "Edit organization profile, locale, and global settings." },
+    { "key": "clients:view", "label": "View Clients", "group": "Workspace", "description": "Browse assigned client and brand records." },
+    { "key": "clients:manage", "label": "Manage Clients", "group": "Workspace", "description": "Create or edit client brands, budgets, and portal access." },
+    { "key": "campaigns:view", "label": "View Campaigns", "group": "Marketing", "description": "Read-only Google Ads and Meta Ads reporting." },
+    { "key": "campaigns:propose", "label": "Propose Changes", "group": "Marketing", "description": "Draft campaign or budget edits into the Approvals Inbox." },
+    { "key": "analytics:view", "label": "View Analytics", "group": "Marketing", "description": "Access dashboards, GA4, and report builder views." },
+    { "key": "costs:view", "label": "View Cost & Spend Data", "group": "Marketing", "description": "Inspect Spend, CPC, CPA, CPL, ROAS, and client budgets." },
+    { "key": "reports:export", "label": "Export Reports", "group": "Marketing", "description": "Download CSV snapshots and print-ready PDF previews." },
+    { "key": "crm:view", "label": "View Leads (CRM)", "group": "Marketing", "description": "View lead pipeline and consent metadata." },
+    { "key": "crm:manage", "label": "Manage Leads (CRM)", "group": "Marketing", "description": "Add, update stages, and manage follow-ups in CRM." },
+    { "key": "content:view", "label": "View Content", "group": "Marketing", "description": "Browse the social content calendar." },
+    { "key": "content:manage", "label": "Manage Content", "group": "Marketing", "description": "Draft, edit, and submit posts for review." },
+    { "key": "approvals:decide", "label": "Approve / Reject Changes", "group": "Workflow", "description": "Make final decisions on queued campaign, budget, or content approvals." },
+    { "key": "automation:manage", "label": "Manage Automation", "group": "Workflow", "description": "Create and toggle alert rules and scheduled digests." },
+    { "key": "copilot:use", "label": "Use AI Copilot", "group": "Workflow", "description": "Run grounded Gemini explanations and draft proposals." },
+    { "key": "integrations:manage", "label": "Manage Integrations", "group": "Admin", "description": "Connect, reauthorize, or revoke OAuth provider accounts." },
+    { "key": "billing:view", "label": "View Billing", "group": "Admin", "description": "Inspect current plan, usage meters, and invoices." },
+    { "key": "billing:manage", "label": "Manage Billing", "group": "Admin", "description": "Change subscription plan tiers and payment preferences." },
+    { "key": "team:view", "label": "View Team & Roles", "group": "Admin", "description": "View read-only team directory and role permissions matrix." },
+    { "key": "security:audit", "label": "Audit & Privacy", "group": "Admin", "description": "Access immutable audit trail and DPDP/GDPR requests." }
+  ],
+  "roles": {
+    "Platform Super Admin": {
+      "shortLabel": "Super Admin",
+      "scope": "Platform",
+      "orgWide": true,
+      "summary": "Internal platform oversight across tenants, security compliance, and system audit (DEMO preview).",
+      "userName": "Vikram Deshmukh",
+      "email": "superadmin@digimanagepro.example",
+      "avatarUrl": "/src/assets/images/avatar_agency_owner_1797656499161.jpg",
+      "permissions": [
+        "org:manage", "clients:view", "clients:manage", "campaigns:view", "campaigns:propose",
+        "analytics:view", "costs:view", "reports:export", "crm:view", "crm:manage",
+        "content:view", "content:manage", "approvals:decide", "automation:manage", "copilot:use",
+        "integrations:manage", "billing:view", "billing:manage", "team:view", "security:audit"
+      ]
+    },
+    "Agency Owner": {
+      "shortLabel": "Agency Owner",
+      "scope": "Organization",
+      "orgWide": true,
+      "summary": "Full organization control including billing plan changes, approvals, integrations, and security audit.",
+      "userName": "Ananya Sharma",
+      "email": "ananya@acmedigital.example",
+      "avatarUrl": "/src/assets/images/avatar_agency_owner_1797656499161.jpg",
+      "permissions": [
+        "org:manage", "clients:view", "clients:manage", "campaigns:view", "campaigns:propose",
+        "analytics:view", "costs:view", "reports:export", "crm:view", "crm:manage",
+        "content:view", "content:manage", "approvals:decide", "automation:manage", "copilot:use",
+        "integrations:manage", "billing:view", "billing:manage", "team:view", "security:audit"
+      ]
+    },
+    "Agency Admin": {
+      "shortLabel": "Agency Admin",
+      "scope": "Organization",
+      "orgWide": true,
+      "summary": "Manages clients, teams, integrations, and approvals. Subscription plan changes require Agency Owner.",
+      "userName": "Siddharth Menon",
+      "email": "sid@acmedigital.example",
+      "avatarUrl": "/src/assets/images/avatar_campaign_lead_1797656499014.jpg",
+      "permissions": [
+        "org:manage", "clients:view", "clients:manage", "campaigns:view", "campaigns:propose",
+        "analytics:view", "costs:view", "reports:export", "crm:view", "crm:manage",
+        "content:view", "content:manage", "approvals:decide", "automation:manage", "copilot:use",
+        "integrations:manage", "billing:view", "team:view", "security:audit"
+      ]
+    },
+    "Marketing Manager": {
+      "shortLabel": "Mktg Manager",
+      "scope": "Assigned Clients",
+      "orgWide": false,
+      "summary": "Leads assigned client campaigns, CRM oversight, content approvals, AI Copilot, and reporting.",
+      "userName": "Divya Krishnan",
+      "email": "divya@acmedigital.example",
+      "avatarUrl": "/src/assets/images/avatar_agency_owner_1797656499161.jpg",
+      "permissions": [
+        "clients:view", "clients:manage", "campaigns:view", "campaigns:propose", "approvals:decide",
+        "analytics:view", "costs:view", "reports:export", "crm:view", "crm:manage",
+        "content:view", "content:manage", "automation:manage", "copilot:use", "team:view"
+      ]
+    },
+    "Campaign Manager": {
+      "shortLabel": "Campaign Mgr",
+      "scope": "Assigned Clients",
+      "orgWide": false,
+      "summary": "Monitors Google/Meta campaigns, proposes changes for approval, and runs AI analysis.",
+      "userName": "Rohan Mehta",
+      "email": "rohan@acmedigital.example",
+      "avatarUrl": "/src/assets/images/avatar_campaign_lead_1797656499014.jpg",
+      "permissions": [
+        "clients:view", "campaigns:view", "campaigns:propose", "analytics:view", "costs:view",
+        "reports:export", "content:view", "automation:manage", "copilot:use"
+      ]
+    },
+    "Analyst": {
+      "shortLabel": "Analyst",
+      "scope": "Assigned Clients",
+      "orgWide": false,
+      "summary": "Read-only access to non-cost dashboards, campaigns, reports, and AI insights. Cost-restricted records are blocked in Firestore rules.",
+      "userName": "Karthik Rao",
+      "email": "karthik@acmedigital.example",
+      "avatarUrl": "/src/assets/images/avatar_campaign_lead_1797656499014.jpg",
+      "permissions": [
+        "clients:view", "campaigns:view", "analytics:view", "reports:export", "copilot:use"
+      ]
+    },
+    "Content Manager": {
+      "shortLabel": "Content Mgr",
+      "scope": "Assigned Clients",
+      "orgWide": false,
+      "summary": "Manages social content calendar drafts and review workflows. No ad budget, CRM, or billing access.",
+      "userName": "Neha Kapoor",
+      "email": "neha@acmedigital.example",
+      "avatarUrl": "/src/assets/images/avatar_agency_owner_1797656499161.jpg",
+      "permissions": [
+        "clients:view", "analytics:view", "content:view", "content:manage", "copilot:use"
+      ]
+    },
+    "Sales Executive": {
+      "shortLabel": "Sales Exec",
+      "scope": "Assigned Clients",
+      "orgWide": false,
+      "summary": "Focused on Lead CRM pipeline, consent verification, and follow-ups. No campaign, billing, or admin access.",
+      "userName": "Arjun Nair",
+      "email": "arjun@acmedigital.example",
+      "avatarUrl": "/src/assets/images/avatar_campaign_lead_1797656499014.jpg",
+      "permissions": [
+        "clients:view", "crm:view", "crm:manage", "reports:export"
+      ]
+    },
+    "Client Admin": {
+      "shortLabel": "Client Admin",
+      "scope": "Single Client",
+      "orgWide": false,
+      "summary": "Brand-side stakeholder who can review performance, export reports, and approve content for their brand.",
+      "userName": "Priya Kulkarni",
+      "email": "priya@kaveribotanics.example",
+      "avatarUrl": "/src/assets/images/avatar_agency_owner_1797656499161.jpg",
+      "permissions": [
+        "campaigns:view", "analytics:view", "costs:view", "reports:export",
+        "content:view", "approvals:decide", "crm:view"
+      ]
+    },
+    "Client Viewer": {
+      "shortLabel": "Client Viewer",
+      "scope": "Single Client",
+      "orgWide": false,
+      "summary": "Read-only portal access for brand stakeholders. Internal CRM, billing, AI, setup, and all writes are blocked.",
+      "userName": "Meera Nair",
+      "email": "meera@kaveribotanics.example",
+      "avatarUrl": "/src/assets/images/avatar_campaign_lead_1797656499014.jpg",
+      "permissions": [
+        "campaigns:view", "analytics:view", "costs:view", "content:view", "reports:export"
+      ]
+    }
+  }
+}

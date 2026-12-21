@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DigiManagePro — Multi-Channel Marketing Workspace</title>
+    <meta name="description" content="AI-powered multi-channel digital marketing management SaaS platform for agencies. Governed analytics, CRM, reporting, and approvals workspace." />
+    <meta property="og:title" content="DigiManagePro — Multi-Channel Marketing Workspace" />
+    <meta property="og:description" content="Governed multi-client workspace for Google Ads, Meta Ads, GA4, Lead CRM, reporting, and AI-assisted workflows." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (function () {
+        try {
+          var pref = window.localStorage.getItem('dmp_theme_v1') || 'system';
+          var dark =
+            pref === 'dark' ||
+            (pref === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.setAttribute('data-theme', dark ? 'dark' : 'light');
+          if (dark) root.classList.add('dark');
+          if (window.localStorage.getItem('dmp_reduced_motion_v1') === '1') {
+            root.setAttribute('data-motion', 'paused');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body class="bg-[var(--dmp-bg)] text-[var(--dmp-text-body)] antialiased selection:bg-indigo-100 selection:text-indigo-900">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,49 @@
+{
+  "apiVersion": "v27.0",
+  "note": "Recorded DEMO fixture for Meta Marketing API v27.0 Insights (no deprecated reach metrics).",
+  "accessTier": "Limited access",
+  "accountId": "act_291044810",
+  "currency": "INR",
+  "timezone": "Asia/Kolkata",
+  "data": [
+    {
+      "date_start": "2026-12-16",
+      "date_stop": "2026-12-16",
+      "campaign_id": "1202145501",
+      "campaign_name": "IG Reels - Glow Serum",
+      "ad_id": "1202145991",
+      "ad_name": "Creator Hook A",
+      "spend": "19250.00",
+      "impressions": "92400",
+      "reach": "68400",
+      "clicks": "3420",
+      "inline_link_clicks": "1880",
+      "actions": [
+        { "action_type": "lead", "value": "52" },
+        { "action_type": "purchase", "value": "29" }
+      ],
+      "action_values": [
+        { "action_type": "purchase", "value": "88400.00" }
+      ]
+    },
+    {
+      "date_start": "2026-12-17",
+      "date_stop": "2026-12-17",
+      "campaign_id": "1202145502",
+      "campaign_name": "Retargeting - Cart Abandon",
+      "ad_id": "1202145992",
+      "ad_name": "Carousel Testimonials",
+      "spend": "11400.00",
+      "impressions": "34800",
+      "reach": "22100",
+      "clicks": "1290",
+      "inline_link_clicks": "840",
+      "actions": [
+        { "action_type": "purchase", "value": "37" }
+      ],
+      "action_values": [
+        { "action_type": "purchase", "value": "99900.00" }
+      ]
+    }
+  ]
+}

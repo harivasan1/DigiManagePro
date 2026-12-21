@@ -1,0 +1,269 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Owner-only user profile isolating email PII and active organization pointer.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "activeOrgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Tenant root document representing an agency or business workspace.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "defaultCurrency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "defaultTimezone": { "type": "string", "maxLength": 64 },
+        "planTier": { "type": "string", "enum": ["Trial", "Starter", "Professional", "Agency", "Enterprise"] },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "name", "defaultCurrency", "defaultTimezone", "planTier", "isDemo", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Member": {
+      "title": "Organization Member",
+      "description": "Authoritative RBAC membership record inside an organization.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Platform Super Admin", "Agency Owner", "Agency Admin", "Marketing Manager", "Campaign Manager", "Analyst", "Content Manager", "Sales Executive", "Client Admin", "Client Viewer"] },
+        "assignedClientIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "suspended", "invited"] },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "uid", "displayName", "role", "assignedClientIds", "status", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Client": {
+      "title": "Client Brand",
+      "description": "Tenant-scoped client metadata (non-cost).",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "industry": { "type": "string", "maxLength": 80 },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["Active", "Paused", "Archived"] },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "name", "industry", "currency", "timezone", "status", "isDemo", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ClientCostConfig": {
+      "title": "Client Cost Configuration",
+      "description": "Cost-restricted budget and target data isolated from roles without costs:view (e.g., Analyst).",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "monthlyBudget": { "type": "number" },
+        "targetCpa": { "type": "number" },
+        "targetRoas": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "clientId", "monthlyBudget", "currency", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Lead": {
+      "title": "CRM Lead",
+      "description": "Tenant- and client-scoped CRM lead record with consent tracking.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "company": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "stage": { "type": "string", "enum": ["New", "Contacted", "Qualified", "Proposal", "Won", "Lost"] },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "owner": { "type": "string", "maxLength": 120 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "estimatedValueInr": { "type": "number" },
+        "utmSource": { "type": "string", "maxLength": 80 },
+        "utmCampaign": { "type": "string", "maxLength": 120 },
+        "utmMedium": { "type": "string", "maxLength": 80 },
+        "channel": { "type": "string", "enum": ["Google Ads", "Meta Ads", "Organic", "Referral"] },
+        "consentStatus": { "type": "string", "enum": ["Granted", "Pending", "Withdrawn"] },
+        "consentUpdatedAt": { "type": "string", "maxLength": 64 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "clientId", "name", "stage", "priority", "consentStatus", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Approval": {
+      "title": "Approval Proposal",
+      "description": "Human approval gate with terminal state lock.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["Budget Change", "Campaign Pause", "Report Send", "Content Publish"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "riskLevel": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "rationale": { "type": "string", "maxLength": 600 },
+        "decisionReason": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "clientId", "type", "title", "riskLevel", "status", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log Entry",
+      "description": "Immutable backend-only audit trail.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 60 },
+        "action": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Approval", "Integration", "CRM", "Content", "Automation", "Privacy", "Billing", "Auth"] },
+        "resource": { "type": "string", "maxLength": 200 },
+        "details": { "type": "string", "maxLength": 800 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "actorUid", "action", "category", "resource", "details", "severity", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "SavedReport": {
+      "title": "Saved Report",
+      "description": "Report builder presets and delivery schedules.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "metrics": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "name", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "AutomationRule": {
+      "title": "Automation Rule",
+      "description": "Alert/automation rules where Execution mandates approval.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "metric": { "type": "string", "maxLength": 80 },
+        "condition": { "type": "string", "maxLength": 40 },
+        "threshold": { "type": "string", "maxLength": 64 },
+        "actionKind": { "type": "string", "enum": ["Notification", "Recommendation", "Execution (requires approval)"] },
+        "requiresApproval": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "name", "actionKind", "requiresApproval", "enabled", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ContentItem": {
+      "title": "Content Item",
+      "description": "Social content calendar post and review status.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "platform": { "type": "string", "enum": ["Instagram", "LinkedIn", "Facebook", "YouTube Shorts", "GBP Post"] },
+        "status": { "type": "string", "enum": ["Draft", "In Review", "Approved", "Scheduled"] },
+        "scheduledDate": { "type": "string", "maxLength": 32 },
+        "caption": { "type": "string", "maxLength": 2000 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "clientId", "title", "platform", "status", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "IntegrationMetadata": {
+      "title": "Integration Metadata",
+      "description": "Connector metadata ONLY — never stores OAuth access tokens, refresh tokens, or client secrets.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "enum": ["google_ads", "meta_ads", "ga4", "search_console", "business_profile"] },
+        "status": { "type": "string", "enum": ["connected", "disconnected", "error_expired", "error_revoked", "error_quota"] },
+        "accountLabel": { "type": "string", "maxLength": 160 },
+        "scopesRequested": { "type": "array" },
+        "tokenHealth": { "type": "string", "maxLength": 32 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "providerId", "status", "tokenHealth", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Invitation": {
+      "title": "Organization Invitation",
+      "description": "Expiring single-use invitation managed via Cloud Functions.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "maxLength": 60 },
+        "assignedClientIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked", "expired"] },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "email", "role", "status", "expiresAt", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Owner-only private user profile." },
+    "/organizations/{orgId}": { "schema": { "$ref": "#/entities/Organization" }, "description": "Tenant organization root." },
+    "/organizations/{orgId}/members/{uid}": { "schema": { "$ref": "#/entities/Member" }, "description": "Authoritative RBAC membership records." },
+    "/organizations/{orgId}/clients/{clientId}": { "schema": { "$ref": "#/entities/Client" }, "description": "Client brand metadata (non-cost)." },
+    "/organizations/{orgId}/clients/{clientId}/private/costs": { "schema": { "$ref": "#/entities/ClientCostConfig" }, "description": "Cost-restricted data blocked from Analyst and non-cost roles." },
+    "/organizations/{orgId}/leads/{leadId}": { "schema": { "$ref": "#/entities/Lead" }, "description": "CRM leads scoped to org and client." },
+    "/organizations/{orgId}/approvals/{approvalId}": { "schema": { "$ref": "#/entities/Approval" }, "description": "Approval proposals with terminal state locking." },
+    "/organizations/{orgId}/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable backend-only audit logs." },
+    "/organizations/{orgId}/savedReports/{reportId}": { "schema": { "$ref": "#/entities/SavedReport" }, "description": "Saved Report Builder presets." },
+    "/organizations/{orgId}/automationRules/{ruleId}": { "schema": { "$ref": "#/entities/AutomationRule" }, "description": "Automation and alert rule definitions." },
+    "/organizations/{orgId}/contentItems/{contentId}": { "schema": { "$ref": "#/entities/ContentItem" }, "description": "Social content calendar posts." },
+    "/organizations/{orgId}/integrations/{providerId}": { "schema": { "$ref": "#/entities/IntegrationMetadata" }, "description": "Integration metadata only (no tokens)." },
+    "/invitations/{inviteId}": { "schema": { "$ref": "#/entities/Invitation" }, "description": "Single-use expiring invitations managed by Cloud Functions." }
+  }
+}

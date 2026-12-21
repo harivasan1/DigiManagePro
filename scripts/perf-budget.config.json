@@ -1,0 +1,6 @@
+{
+  "note": "Editable bundle size budgets checked by scripts/check-perf-budget.ts against dist/assets/ after npm run build. Adjust as lazy chunks evolve.",
+  "entryJsMaxKb": 1400,
+  "largestLazyChunkMaxKb": 500,
+  "totalCssMaxKb": 110
+}

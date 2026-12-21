@@ -1,0 +1,7 @@
+# Risky files need the owner's review
+/firestore.rules        @YOUR-USERNAME
+/functions/             @YOUR-USERNAME
+/src/config/plans.ts    @YOUR-USERNAME
+/src/config/rbac.json   @YOUR-USERNAME
+/.github/               @YOUR-USERNAME
+/vercel.json            @YOUR-USERNAME
