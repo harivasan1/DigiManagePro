@@ -72,7 +72,11 @@ export function ContactPage() {
         error?: string;
       };
       if (!response.ok || !data.ok) {
-        const errMsg = data.error || 'Unable to send your message right now. Please try emailing us directly.';
+        const errMsg =
+          data.error ||
+          (response.status === 404 || response.status === 405
+            ? `Contact endpoint is unavailable right now. Please email ${SITE_FLAGS.SUPPORT_EMAIL} directly.`
+            : 'Unable to send your message right now. Please try emailing us directly.');
         setSubmitError(errMsg);
         setStatusMessage(errMsg);
         return;
@@ -138,6 +142,18 @@ export function ContactPage() {
                 {receipt?.referenceId ? ` (Ref: ${receipt.referenceId})` : ''}. We will reply to{' '}
                 <span className="font-medium">{email.trim()}</span> shortly.
               </p>
+              {receipt && !receipt.emailDelivered && (
+                <p className="text-xs text-[#115E59]">
+                  Need an urgent response? You can also email{' '}
+                  <a
+                    href={`mailto:${SITE_FLAGS.SUPPORT_EMAIL}?subject=${encodeURIComponent(`Inquiry ${receipt.referenceId}`)}`}
+                    className="font-medium underline"
+                  >
+                    {SITE_FLAGS.SUPPORT_EMAIL}
+                  </a>{' '}
+                  and quote your reference number.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => {

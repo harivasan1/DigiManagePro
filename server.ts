@@ -483,7 +483,7 @@ app.post('/api/contact', async (req: Request, res: Response) => {
 
     let emailDelivered = false;
     const resendKey = process.env.RESEND_API_KEY?.trim();
-    const toEmail = process.env.CONTACT_TO_EMAIL?.trim();
+    const toEmail = process.env.CONTACT_TO_EMAIL?.trim() || 'kharivasan@gmail.com';
     const fromEmail = process.env.CONTACT_FROM_EMAIL?.trim() || 'onboarding@resend.dev';
 
     if (resendKey && toEmail) {

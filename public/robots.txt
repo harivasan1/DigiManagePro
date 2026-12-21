@@ -20,6 +20,7 @@ Disallow: /approvals
 Disallow: /automation
 Disallow: /reports
 Disallow: /team-roles
+Disallow: /admin
 Disallow: /design-system
 Disallow: /modules
 

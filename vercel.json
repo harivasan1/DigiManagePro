@@ -33,7 +33,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|src/assets/|favicon|og-default|sitemap\\.xml|robots\\.txt).*)",
+      "source": "/((?!api/|assets/|src/assets/|favicon|og-default|sitemap\\.xml|robots\\.txt|googlef44b274579d46f9d\\.html).*)",
       "destination": "/index.html"
     }
   ]
